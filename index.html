@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>調和振動の可視化 V.2</title>
+<style>
+  body { text-align: center; font-family: sans-serif; }
+  canvas { border: 1px solid black; margin: 10px; }
+</style>
+</head>
+<body>
+
+<h2>調和振動の可視化 V.2</h2>
+
+<canvas id="motion" width="300" height="400"></canvas>
+<canvas id="graph" width="600" height="300"></canvas>
+
+<br>
+
+a₀: <input id="a0" value="20">
+ω: <input id="omega" value="5">
+h: <input id="h" value="0.05">
+p: <input id="p" value="4.999">
+
+<br><br>
+
+速度: <input type="range" id="speed" min="0.001" max="0.05" step="0.001" value="0.01">
+ズーム: <input type="range" id="zoom" min="0.5" max="5" step="0.1" value="1">
+
+<br><br>
+
+<button onclick="start()">スタート</button>
+<button onclick="pause()">一時停止</button>
+<button onclick="reset()">リセット</button>
+
+<script>
+const m = document.getElementById("motion").getContext("2d");
+const g = document.getElementById("graph").getContext("2d");
+
+let t = 0;
+let running = false;
+
+function get(id){
+  return parseFloat(document.getElementById(id).value);
+}
+
+function draw(){
+
+  m.clearRect(0,0,300,400);
+  g.clearRect(0,0,600,300);
+
+  let a0 = get("a0");
+  let omega = get("omega");
+  let h = get("h");
+  let p = get("p");
+  let speed = get("speed");
+  let zoom = get("zoom");
+
+  let ratio = p / omega;
+
+  // ===== 定常解 =====
+  let A = (ratio**2 * a0) /
+    Math.sqrt((1-ratio**2)**2 + (2*h*ratio)**2);
+
+  let theta = Math.atan((2*h*ratio)/(1-ratio**2));
+
+  // ===== 減衰固有振動数 =====
+  let omega_p = omega * Math.sqrt(1 - h*h);
+
+  // ===== 定常項 =====
+  let steady = A * Math.sin(p*t - theta);
+
+  // ===== 過渡項（初期条件を満たす）=====
+  let transient =
+    -A * Math.sin(-theta) *
+    Math.exp(-h*omega*t) *
+    Math.cos(omega_p*t);
+
+  // ===== 滑らかな立ち上がり =====
+  let envelope = 1 - Math.exp(-1.5 * t);
+
+  // ===== 合成 =====
+  let x = envelope * (steady + transient);
+
+  // ===== 描画（建物）=====
+  let groundY = 350;
+  let centerX = 150;
+
+  // 地面
+  m.fillRect(0, groundY, 300, 5);
+
+  // 建物（下から生える）
+  let height = 200;
+  let segments = 15;
+
+  m.beginPath();
+  for(let i=0; i<=segments; i++){
+    let r = i / segments;
+    let px = centerX + x * r;
+    let py = groundY - height * r;
+
+    if(i === 0) m.moveTo(px, py);
+    else m.lineTo(px, py);
+  }
+  m.stroke();
+
+  // 屋上（質点）
+  let topX = centerX + x;
+  let topY = groundY - height;
+  m.fillRect(topX-20, topY-20, 40, 40);
+
+  // ===== グラフ =====
+  let prevY = null;
+
+  for(let px=0; px<600; px++){
+
+    let tt = t - (600 - px) * 0.01;
+    if(tt < 0) continue;
+
+    let steady_t = A*Math.sin(p*tt - theta);
+
+    let transient_t =
+      -A*Math.sin(-theta) *
+      Math.exp(-h*omega*tt) *
+      Math.cos(omega_p*tt);
+
+    let env_t = 1 - Math.exp(-1.5 * tt);
+
+    let xx = env_t * (steady_t + transient_t);
+
+    let py = 150 - xx * zoom;
+
+    if(prevY !== null){
+      g.beginPath();
+      g.moveTo(px-1, prevY);
+      g.lineTo(px, py);
+      g.stroke();
+    }
+
+    prevY = py;
+  }
+
+  // 時間更新（グラフスケールは固定）
+  if(running){
+    t += speed;
+  }
+
+  requestAnimationFrame(draw);
+}
+
+function start(){ running = true; }
+function pause(){ running = false; }
+function reset(){
+  t = 0;
+  running = false;
+}
+
+draw();
+</script>
+
+</body>
+</html>
